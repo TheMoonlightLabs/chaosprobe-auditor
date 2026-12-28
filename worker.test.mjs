@@ -6,6 +6,7 @@ test("SSRF and invalid URLs are blocked fail-closed", () => {
   assert.equal(validateTargetUrl("http://127.0.0.1:8080/health").ok, false);
   assert.equal(validateTargetUrl("http://169.254.169.254/latest").ok, false);
   assert.equal(validateTargetUrl("http://localhost:3000").ok, false);
+  assert.equal(validateTargetUrl("http://localhost.:3000").ok, false);
   assert.equal(validateTargetUrl("ftp://example.com").ok, false);
   assert.equal(validateTargetUrl("https://httpbin.org/anything").ok, true);
 });
