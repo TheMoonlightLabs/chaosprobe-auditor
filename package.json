@@ -1,0 +1,20 @@
+{
+  "name": "chaosprobe-auditor",
+  "version": "0.2.1",
+  "description": "Zero-install reliability & chaos auditor for live web apps, APIs, and Cloudflare Workers",
+  "type": "module",
+  "main": "worker.js",
+  "scripts": {
+    "test": "node --test worker.test.mjs test/boundary.test.mjs"
+  },
+  "keywords": [
+    "chaos",
+    "reliability",
+    "cloudflare-workers",
+    "edge",
+    "ssrf-safe",
+    "testing"
+  ],
+  "author": "@bram (TheMoonlightLabs)",
+  "license": "MIT"
+}

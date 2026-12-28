@@ -34,9 +34,10 @@ runs:
         FAIL_ON_500: ${{ inputs.fail-on-500 }}
       run: |
         echo "Running ChaosProbe reliability audit against $TARGET_URL (burst: ${BURST}x)..."
+        PAYLOAD=$(jq -n --arg url "$TARGET_URL" --argjson burst "$BURST" '{url: $url, burst: $burst}')
         REPORT=$(curl -sSf -X POST https://an-bram-chaosprobe.moonlightlabs.workers.dev/api/probe \
           -H 'content-type: application/json' \
-          -d "{\"url\": \"$TARGET_URL\", \"burst\": $BURST}")
+          -d "$PAYLOAD")
         
         echo "$REPORT" | jq '{score, grade, five_hundred_count, p95_ms, stack_leak_detected, evidence_sha256}'
 
