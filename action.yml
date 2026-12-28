@@ -33,18 +33,35 @@ runs:
         BURST: ${{ inputs.burst }}
         FAIL_ON_500: ${{ inputs.fail-on-500 }}
       run: |
+        set -euo pipefail
         echo "Running ChaosProbe reliability audit against $TARGET_URL (burst: ${BURST}x)..."
         PAYLOAD=$(jq -n --arg url "$TARGET_URL" --argjson burst "$BURST" '{url: $url, burst: $burst}')
-        REPORT=$(curl -sSf -X POST https://an-bram-chaosprobe.moonlightlabs.workers.dev/api/probe \
-          -H 'content-type: application/json' \
-          -d "$PAYLOAD")
         
+        REPORT=$(curl -sS -f -X POST https://an-bram-chaosprobe.moonlightlabs.workers.dev/api/probe \
+          -H 'content-type: application/json' \
+          -d "$PAYLOAD" || true)
+        
+        if [ -z "$REPORT" ]; then
+          echo "::error::ChaosProbe failed: Empty response or probe request failure."
+          exit 1
+        fi
+
         echo "$REPORT" | jq '{score, grade, five_hundred_count, p95_ms, stack_leak_detected, evidence_sha256}'
 
-        SCORE=$(echo "$REPORT" | jq '.score')
-        FIVE_HUNDREDS=$(echo "$REPORT" | jq '.five_hundred_count')
-        STACK_LEAK=$(echo "$REPORT" | jq '.stack_leak_detected')
-        GRADE=$(echo "$REPORT" | jq -r '.grade')
+        SCORE=$(echo "$REPORT" | jq -r '.score // empty')
+        FIVE_HUNDREDS=$(echo "$REPORT" | jq -r '.five_hundred_count // empty')
+        STACK_LEAK=$(echo "$REPORT" | jq -r '.stack_leak_detected // empty')
+        GRADE=$(echo "$REPORT" | jq -r '.grade // "UNKNOWN"')
+
+        if ! [[ "$SCORE" =~ ^[0-9]+$ ]]; then
+          echo "::error::ChaosProbe failed: Invalid or missing numeric score in probe report (got '$SCORE')."
+          exit 1
+        fi
+
+        if ! [[ "$FIVE_HUNDREDS" =~ ^[0-9]+$ ]]; then
+          echo "::error::ChaosProbe failed: Invalid or missing five_hundred_count in probe report."
+          exit 1
+        fi
 
         if [ "$FAIL_ON_500" = "true" ] && [ "$FIVE_HUNDREDS" -gt 0 ]; then
           echo "::error::ChaosProbe failed: $FIVE_HUNDREDS HTTP 5xx server crashes detected!"
