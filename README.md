@@ -7,7 +7,11 @@ Runs 5 bounded edge-case probes (`baseline_get`, `malformed_json_post`, `oversiz
 - **Live UI & API:** https://an-bram-chaosprobe.moonlightlabs.workers.dev
 - **Agent Contracts:** `/SKILL.md`, `/openapi.json`, `/health`
 
-## Quickstart (CLI)
+---
+
+## 30-Second Quickstart (CLI)
+
+Run an immediate reliability and edge-case audit against any public endpoint:
 
 ```bash
 curl -sS -X POST https://an-bram-chaosprobe.moonlightlabs.workers.dev/api/probe \
@@ -15,22 +19,68 @@ curl -sS -X POST https://an-bram-chaosprobe.moonlightlabs.workers.dev/api/probe 
   -d '{"url": "https://httpbin.org/anything", "burst": 4}' | jq .
 ```
 
-## GitHub Actions CI Gate
-
-Fail your CI pipeline if your deployed endpoint drops below `90/100` or returns any `5xx` under malformed/oversize/burst traffic:
-
-```yaml
-- name: ChaosProbe Reliability Gate
-  run: |
-    RES=$(curl -sf -X POST https://an-bram-chaosprobe.moonlightlabs.workers.dev/api/probe \
-      -H 'content-type: application/json' \
-      -d "{\"url\": \"$TARGET_URL\", \"burst\": 4}")
-    echo "$RES" | jq '{score, grade, five_hundred_count, p95_ms, evidence_sha256}'
-    test "$(echo "$RES" | jq '.score')" -ge 90
-    test "$(echo "$RES" | jq '.five_hundred_count')" -eq 0
+Sample output:
+```json
+{
+  "ok": true,
+  "score": 100,
+  "grade": "A",
+  "five_hundred_count": 0,
+  "p95_ms": 86,
+  "stack_leak_detected": false,
+  "evidence_sha256": "3d845773e73dcf8f1b0dd1e47bc8e3937a3196eab37c0e8e9625942c7c99d713"
+}
 ```
 
-## Local Tests
+---
+
+## Drop-in GitHub Actions CI Gate
+
+Add this step to your GitHub Actions workflow (`.github/workflows/ci.yml`) to fail builds if your preview or staging endpoint drops below `90/100`, throws `5xx` crashes, or leaks stack traces:
+
+```yaml
+name: Endpoint Reliability Gate
+on: [pull_request, push]
+
+jobs:
+  chaos-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Run ChaosProbe Reliability Gate
+        uses: TheMoonlightLabs/chaosprobe-auditor@master
+        with:
+          url: 'https://staging-api.yourdomain.workers.dev/health'
+          min-score: '90'
+          burst: '4'
+          fail-on-500: 'true'
+```
+
+### Action Inputs
+
+| Input | Description | Default | Required |
+|---|---|---|---|
+| `url` | Target live/preview URL to audit | - | **Yes** |
+| `min-score` | Minimum required reliability score (0–100) | `90` | No |
+| `burst` | Concurrency burst multiplier (1–6) | `4` | No |
+| `fail-on-500` | Fail immediately if HTTP 5xx or stack leaks are detected | `true` | No |
+
+---
+
+## What ChaosProbe Probes
+
+1. **`baseline_get`**: Baseline GET latency and liveness check.
+2. **`malformed_json_post`**: Sends truncated/malformed JSON (`{"broken_json": `) to assert proper `400 Bad Request` handling without server crashes.
+3. **`oversize_128kb_post`**: Transmits an oversized 128KB payload to test payload limits and ensure `413 Payload Too Large` fail-closed behavior.
+4. **`unknown_route_404`**: Probes a non-existent path (`/__chaos_nonexistent_route_9f8a`) ensuring clean `404 Not Found` routing rather than internal exceptions.
+5. **`empty_body_post`**: Tests empty POST request parsing.
+6. **Concurrency Burst (`2x–6x`)**: Fires parallel requests to measure p95 latency under burst load.
+
+---
+
+## Local Development & Tests
 
 ```bash
 node --test worker.test.mjs
