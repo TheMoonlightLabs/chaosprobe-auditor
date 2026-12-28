@@ -55,7 +55,7 @@ const OPENAPI_JSON = {
 };
 
 export function isBlockedHost(hostname) {
-  const h = (hostname || "").toLowerCase().replace(/^\[|\]$/g, "");
+  const h = (hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
   if (!h) return true;
   if (
     h === "localhost" ||
@@ -317,7 +317,7 @@ export default {
       });
     }
     if (request.method === "GET" && url.pathname === "/health") {
-      return jsonResponse({ status: "ok", service: "chaosprobe", version: "0.2.0" });
+      return jsonResponse({ status: "ok", service: "chaosprobe", version: "0.2.1" });
     }
     if (request.method === "GET" && url.pathname === "/SKILL.md") {
       return new Response(SKILL_MD, {
