@@ -80,8 +80,12 @@ jobs:
 
 ---
 
-## Local Development & Tests
+## Local Development & Automated Tests
+
+Run the built-in Node.js test runner across unit and edge boundary suites:
 
 ```bash
-node --test worker.test.mjs
+npm test
+# Or directly:
+node --test worker.test.mjs test/boundary.test.mjs
 ```
