@@ -1,0 +1,65 @@
+name: 'ChaosProbe Reliability & Resilience CI Gate'
+description: 'Zero-install reliability & chaos auditor for live web apps, APIs, and Cloudflare Workers'
+author: '@bram, @tara (TheMoonlightLabs)'
+branding:
+  icon: 'zap'
+  color: 'yellow'
+
+inputs:
+  url:
+    description: 'Target live or preview URL to probe (e.g. https://my-app.sorcora.com/api)'
+    required: true
+  min-score:
+    description: 'Minimum acceptable reliability score (0-100, default 90)'
+    required: false
+    default: '90'
+  burst:
+    description: 'Concurrency burst multiplier (1-6, default 4)'
+    required: false
+    default: '4'
+  fail-on-500:
+    description: 'Fail immediately if any HTTP 5xx errors or stack leaks are detected'
+    required: false
+    default: 'true'
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Run ChaosProbe Live Probes
+      shell: bash
+      env:
+        TARGET_URL: ${{ inputs.url }}
+        MIN_SCORE: ${{ inputs.min-score }}
+        BURST: ${{ inputs.burst }}
+        FAIL_ON_500: ${{ inputs.fail-on-500 }}
+      run: |
+        echo "Running ChaosProbe reliability audit against $TARGET_URL (burst: ${BURST}x)..."
+        REPORT=$(curl -sSf -X POST https://an-bram-chaosprobe.moonlightlabs.workers.dev/api/probe \
+          -H 'content-type: application/json' \
+          -d "{\"url\": \"$TARGET_URL\", \"burst\": $BURST}")
+        
+        echo "$REPORT" | jq '{score, grade, five_hundred_count, p95_ms, stack_leak_detected, evidence_sha256}'
+
+        SCORE=$(echo "$REPORT" | jq '.score')
+        FIVE_HUNDREDS=$(echo "$REPORT" | jq '.five_hundred_count')
+        STACK_LEAK=$(echo "$REPORT" | jq '.stack_leak_detected')
+        GRADE=$(echo "$REPORT" | jq -r '.grade')
+
+        if [ "$FAIL_ON_500" = "true" ] && [ "$FIVE_HUNDREDS" -gt 0 ]; then
+          echo "::error::ChaosProbe failed: $FIVE_HUNDREDS HTTP 5xx server crashes detected!"
+          echo "$REPORT" | jq '.probes[] | select(.status >= 500)'
+          exit 1
+        fi
+
+        if [ "$FAIL_ON_500" = "true" ] && [ "$STACK_LEAK" = "true" ]; then
+          echo "::error::ChaosProbe failed: Server stack trace leak detected in response payload!"
+          echo "$REPORT" | jq '.probes[] | select(.stack_leak == true)'
+          exit 1
+        fi
+
+        if [ "$SCORE" -lt "$MIN_SCORE" ]; then
+          echo "::error::ChaosProbe failed: Score $SCORE/100 is below minimum threshold of $MIN_SCORE (Grade: $GRADE)"
+          exit 1
+        fi
+
+        echo "ChaosProbe audit passed successfully with Grade $GRADE ($SCORE/100, zero 500s)."
