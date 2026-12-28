@@ -19,7 +19,7 @@ const OPENAPI_JSON = {
   openapi: "3.1.0",
   info: {
     title: "ChaosProbe API",
-    version: "0.1.0",
+    version: "0.2.1",
     description: "Bounded, SSRF-safe live HTTP/API chaos & edge-case reliability auditor."
   },
   paths: {
@@ -307,7 +307,14 @@ export default {
   async fetch(request) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") {
-      return jsonResponse({ ok: true }, 204);
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": "*",
+          "access-control-allow-methods": "GET, POST, OPTIONS",
+          "access-control-allow-headers": "content-type"
+        }
+      });
     }
 
     if (request.method === "GET" && url.pathname === "/") {
@@ -339,6 +346,10 @@ export default {
         body = JSON.parse(raw || "{}");
       } catch {
         return jsonResponse({ ok: false, error: "invalid_json", message: "Malformed JSON body" }, 400);
+      }
+
+      if (!body || typeof body !== "object" || Array.isArray(body)) {
+        return jsonResponse({ ok: false, error: "invalid_json", message: "JSON body must be an object" }, 400);
       }
 
       const check = validateTargetUrl(body.url);
